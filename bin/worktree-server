@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Stop one issue worktree's dev stack, when the primary checkout has one.
+#
+#   bin/worktree-server stop issue/123-short-title
+#   bin/worktree-server stop issue/123-short-title /path/to/primary
+#
+# The directory is worktrees/<number> under the primary checkout. It may
+# already be gone. The primary checkout's bin/worktree-stop receives that
+# directory. A checkout with no such command, and a checkout that is not
+# on the roots list, exits 0. A second run finds nothing and exits 0.
+
+set -euo pipefail
+
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=bin/worktree-lib
+source "$script_dir/worktree-lib"
+
+action=${1:-}
+branch=${2:-}
+primary=${3:-}
+
+if [[ -z $primary ]]; then
+  primary=$(worktree_primary_from_git 2>/dev/null || true)
+fi
+[[ -n $primary ]] || exit 0
+worktree_allowed "$primary" || exit 0
+
+if [[ $action != stop ]] || ! worktree_parse_branch "$branch"; then
+  echo "Usage: bin/worktree-server stop issue/<number>-<slug> [PRIMARY]" >&2
+  exit 2
+fi
+
+primary=$(worktree_canon "$primary")
+worktree_path=${primary}/worktrees/${worktree_number}
+stop=${primary}/bin/worktree-stop
+[[ -x $stop ]] || exit 0
+"$stop" "$worktree_path"

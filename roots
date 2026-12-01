@@ -1,0 +1,4 @@
+# One absolute directory per line. A checkout under a listed directory
+# uses this practice. ~/gitea is absent on purpose. It uses sdlc.
+/home/traap/soup
+/home/traap/git/worktree

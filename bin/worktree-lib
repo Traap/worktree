@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Shared helpers for the soup worktree scripts. Source this file.
+# A checkout is in the practice only when its primary directory is listed
+# in the roots file or is under one of those directories. A missing roots
+# file allows nothing. ~/gitea is not on the list.
+
+worktree_home() {
+  printf '%s\n' "${WORKTREEHOME:-${WORKTREE_HOME:-$HOME/git/worktree}}"
+}
+
+# WORKTREE_ROOTS wins. Otherwise use the XDG file when it exists, then
+# the roots file in this checkout. A missing file allows nothing.
+worktree_roots_file() {
+  if [[ -n ${WORKTREE_ROOTS:-} ]]; then
+    printf '%s\n' "$WORKTREE_ROOTS"
+    return
+  fi
+  local xdg=${XDG_CONFIG_HOME:-$HOME/.config}/worktree/roots
+  if [[ -f $xdg ]]; then
+    printf '%s\n' "$xdg"
+    return
+  fi
+  printf '%s\n' "$(worktree_home)/roots"
+}
+
+worktree_canon() {
+  realpath -m -- "$1"
+}
+
+# Return 0 when the path is an allowed checkout.
+worktree_allowed() {
+  local path=$1 roots line root
+  [[ -n $path ]] || return 1
+  path=$(worktree_canon "$path")
+  roots=$(worktree_roots_file)
+  [[ -f $roots ]] || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    line=${line%%#*}
+    line=${line#"${line%%[![:space:]]*}"}
+    line=${line%"${line##*[![:space:]]}"}
+    [[ -n $line ]] || continue
+    line=${line/#\~/$HOME}
+    root=$(worktree_canon "$line")
+    root=${root%/}
+    [[ -n $root ]] || root=/
+    [[ $path == "$root" || $path == "$root"/* ]] && return 0
+  done <"$roots"
+  return 1
+}
+
+# Set worktree_number from issue/<number>-<lowercase-slug>.
+worktree_parse_branch() {
+  local branch=$1
+  [[ $branch =~ ^issue/([0-9]+)-[a-z0-9]+(-[a-z0-9]+)*$ ]] || return 1
+  worktree_number=${BASH_REMATCH[1]}
+}
+
+# One name on the whole tmux server. The repository is not part of it.
+worktree_issue_window() {
+  printf 'issue#%s\n' "$worktree_number"
+}
+
+# Primary checkout that owns the current directory. A linked worktree
+# resolves to the shared checkout, not to worktrees/<number>.
+worktree_primary_from_git() {
+  local common
+  common=$(git rev-parse --git-common-dir 2>/dev/null) || return 1
+  cd "${common}/.." && pwd
+}

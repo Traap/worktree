@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Copy .env and .env.local from the primary checkout into a worktree when
+# that worktree does not already have them. A second run leaves an existing
+# file in place. A missing source is skipped. The same two paths do nothing.
+# A primary checkout that is not on the roots list does nothing.
+
+set -euo pipefail
+
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=bin/worktree-lib
+source "$script_dir/worktree-lib"
+
+dest=${1:-}
+primary=${2:-}
+[[ -n $dest && -n $primary ]] || exit 0
+worktree_allowed "$primary" || exit 0
+[[ -d $dest && -d $primary ]] || exit 0
+[[ $dest != "$primary" ]] || exit 0
+
+for name in .env .env.local; do
+  [[ -e ${dest}/${name} ]] && continue
+  [[ -f ${primary}/${name} ]] || continue
+  cp -p -- "${primary}/${name}" "${dest}/${name}"
+done

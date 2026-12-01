@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Run the worktree checks. A second run runs them again.
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+"$root/test/worktree_test.sh"

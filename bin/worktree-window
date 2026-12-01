@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# Name the current tmux window for an issue branch, or release that name
+# after the worktree is removed. The tmux server is shared. The window is
+# issue#<number> in every checkout. Outside tmux this exits 0 and changes
+# nothing. A tmux failure exits 0 so a switch or removal still finishes.
+# A checkout that is not on the roots list exits 0.
+#
+#   bin/worktree-window rename issue/123-short-title
+#   bin/worktree-window release issue/123-short-title [repo-root]
+#
+# rename sets the current window to issue#123 and turns allow-rename off.
+# A second rename of a window that already has that name does nothing.
+# release renames a window named issue#123 to the next free Spare#nn,
+# starting at Spare#00, when a pane in that window is the worktree being
+# removed. Spare#01 and Spare01 are the same number. Another checkout's
+# issue#123 stays. When no window is in that worktree, release renames
+# the current window unless that window is already a Spare or a pane is
+# outside this checkout. Every shell in a released window whose directory
+# is not the repository root is sent there. Those keys run when that
+# shell is next at a prompt. A second release finds neither a window in
+# the removed worktree nor a current window that still needs releasing.
+
+set -euo pipefail
+
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=bin/worktree-lib
+source "$script_dir/worktree-lib"
+
+action=${1:-}
+branch=${2:-}
+repo_root=${3:-}
+
+[[ -n ${TMUX:-} ]] || exit 0
+worktree_parse_branch "$branch" || exit 0
+command -v tmux >/dev/null 2>&1 || exit 0
+
+if [[ -z $repo_root ]]; then
+  repo_root=$(worktree_primary_from_git 2>/dev/null || true)
+fi
+[[ -n $repo_root ]] || exit 0
+worktree_allowed "$repo_root" || exit 0
+repo_root=$(worktree_canon "$repo_root")
+
+issue_window=$(worktree_issue_window)
+worktree_path=${repo_root}/worktrees/${worktree_number}
+
+if [[ $action == rename ]]; then
+  current=$(tmux display-message -p '#{window_name}' 2>/dev/null) || exit 0
+  [[ $current == "$issue_window" ]] && exit 0
+  tmux rename-window -- "$issue_window" || true
+  tmux set-option -w allow-rename off || true
+  exit 0
+fi
+
+[[ $action == release ]] || exit 2
+
+listing=$(tmux list-windows -a -F '#{window_id} #{window_name}' 2>/dev/null) || exit 0
+
+pane_path_in_worktree() {
+  local path=$1
+  path=${path% (deleted)}
+  [[ $path == "$worktree_path" || $path == "$worktree_path"/* ]]
+}
+
+pane_outside_primary() {
+  local path=$1
+  path=${path% (deleted)}
+  [[ -n $path ]] || return 1
+  [[ $path == "$repo_root" || $path == "$repo_root"/* ]] && return 1
+  return 0
+}
+
+window_panes() {
+  local window_id=$1 format
+  format=$'#{pane_id}\t#{pane_current_command}\t#{pane_current_path}'
+  tmux list-panes -t "$window_id" -F "$format" 2>/dev/null || true
+}
+
+window_has_worktree_pane() {
+  local window_id=$1 panes pane_id command path
+  panes=$(window_panes "$window_id")
+  while IFS=$'\t' read -r pane_id command path; do
+    [[ $pane_id == %* ]] || continue
+    pane_path_in_worktree "$path" && return 0
+  done <<<"$panes"
+  return 1
+}
+
+window_has_outside_pane() {
+  local window_id=$1 panes pane_id command path
+  panes=$(window_panes "$window_id")
+  while IFS=$'\t' read -r pane_id command path; do
+    [[ $pane_id == %* ]] || continue
+    pane_outside_primary "$path" && return 0
+  done <<<"$panes"
+  return 1
+}
+
+taken=" "
+targets=()
+while IFS= read -r line; do
+  [[ $line == @* ]] || continue
+  window_id=${line%% *}
+  window_name=${line#* }
+  if [[ $window_name == "$issue_window" ]] && window_has_worktree_pane "$window_id"; then
+    targets+=("$window_id")
+  elif [[ $window_name =~ ^Spare#?([0-9]+)$ ]]; then
+    taken+="$((10#${BASH_REMATCH[1]})) "
+  fi
+done <<<"$listing"
+
+# No pane is still inside the removed worktree. Release the current
+# window when it belongs to this checkout and is not already a Spare.
+# A window in another checkout keeps its name.
+if [[ ${#targets[@]} -eq 0 ]]; then
+  current_id=$(tmux display-message -p '#{window_id}' 2>/dev/null) || exit 0
+  current_name=$(tmux display-message -p '#{window_name}' 2>/dev/null) || exit 0
+  if [[ ! $current_name =~ ^Spare#?([0-9]+)$ ]] && ! window_has_outside_pane "$current_id"; then
+    targets+=("$current_id")
+  fi
+fi
+
+return_panes_to_root() {
+  local window_id=$1
+  local panes pane_id command path quoted
+  [[ -n $repo_root ]] || return 0
+  panes=$(window_panes "$window_id")
+  while IFS=$'\t' read -r pane_id command path; do
+    [[ $pane_id == %* ]] || continue
+    case $command in
+      bash|-bash|sh|-sh|zsh|-zsh) ;;
+      *) continue ;;
+    esac
+    path=${path% (deleted)}
+    [[ $path == "$repo_root" ]] && continue
+    printf -v quoted '%q' "$repo_root"
+    tmux send-keys -t "$pane_id" C-u || true
+    tmux send-keys -t "$pane_id" -l "cd -- ${quoted}" || true
+    tmux send-keys -t "$pane_id" Enter || true
+  done <<<"$panes"
+}
+
+for window_id in "${targets[@]+"${targets[@]}"}"; do
+  spare=0
+  while [[ $taken == *" ${spare} "* ]]; do
+    spare=$((spare + 1))
+  done
+  printf -v spare_name 'Spare#%02d' "$spare"
+  taken+="${spare} "
+  tmux rename-window -t "$window_id" -- "$spare_name" || true
+  return_panes_to_root "$window_id"
+done
