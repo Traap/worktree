@@ -20,10 +20,11 @@ The branch is `issue/<number>-<lowercase-slug>`. The directory is
 Release renames that window to the next free `Spare#nn` and leaves
 another checkout's window of the same name in place.
 
-A repository that wants the hooks keeps `bin/worktree-env`,
-`bin/worktree-window`, and `bin/worktree-server` as wrappers, plus
-`.config/wt.toml`. A dev stack adds `bin/worktree-stop`. The stop
-command receives the worktree path. A second run finds nothing.
+The hooks live in `.config/wt.toml` in this checkout. `wt` points
+`WORKTRUNK_PROJECT_CONFIG_PATH` at that file for a roots checkout and
+leaves the variable unset everywhere else. A repository does not keep
+its own copy. A dev stack provides `bin/stopservers`. The stop command
+receives the worktree path. A second run finds nothing.
 
 ```bash
 bin/test

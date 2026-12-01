@@ -7,6 +7,7 @@ set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 bin=${root}/bin
+export WORKTREEHOME=$root
 tmp=$(mktemp -d)
 pids=()
 
@@ -93,12 +94,17 @@ start_sleeper() {
   pid=$!
   pids+=("$pid")
   printf '%s\n' "$pid" >"$dir/pid"
-  sleep 0.05
+  local attempt cwd
+  for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    cwd=$(readlink "/proc/$pid/cwd" 2>/dev/null || true)
+    [[ $cwd == "$dir" ]] && break
+    sleep 0.05
+  done
   printf '%s\n' "$pid"
 }
 
 mkdir -p "$primary/bin"
-cat >"$primary/bin/worktree-stop" <<'EOF'
+cat >"$primary/bin/stopservers" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 dir=${1:?}
@@ -111,7 +117,7 @@ if [[ $cwd == "$dir" ]]; then
 fi
 echo stopped
 EOF
-chmod +x "$primary/bin/worktree-stop"
+chmod +x "$primary/bin/stopservers"
 
 live=$(start_sleeper "$primary/worktrees/9")
 "$bin/worktree-server" stop issue/9-server-stop "$primary" >/dev/null
@@ -122,7 +128,7 @@ assert_eq "$second" "stopped"
 
 stray=$(start_sleeper "$gitea/worktrees/9")
 mkdir -p "$gitea/bin"
-cp "$primary/bin/worktree-stop" "$gitea/bin/worktree-stop"
+cp "$primary/bin/stopservers" "$gitea/bin/stopservers"
 "$bin/worktree-server" stop issue/9-server-stop "$gitea"
 kill -0 "$stray" 2>/dev/null || fail "an unlisted checkout was stopped"
 kill "$stray" 2>/dev/null || true
@@ -238,5 +244,15 @@ git -C "$gitea" init -q -b master
 "$bin/worktree-window" release issue/9-server-stop "$gitea" || true
 [[ ! -s $tmux_log ]] || fail "release called tmux for an unlisted checkout"
 assert_eq "$(cat "$current_name")" "zsh"
+
+# --- project config -------------------------------------------------------
+
+config=$(cd "$primary" && "$bin/worktree-project-config")
+assert_eq "$config" "$root/.config/wt.toml"
+[[ -f $config ]] || fail "shared project config is missing"
+config=$(cd "$gitea" && "$bin/worktree-project-config")
+[[ -z $config ]] || fail "an unlisted checkout received the shared project config"
+config=$(cd "$tmp" && "$bin/worktree-project-config")
+[[ -z $config ]] || fail "a directory that is not a checkout received the shared project config"
 
 echo "worktree ok"

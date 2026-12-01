@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Print the shared Worktrunk project config when the current checkout is
+# on the roots list. Print nothing for every other directory. A second
+# run prints the same path. A missing git directory prints nothing.
+
+set -euo pipefail
+
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=bin/worktree-lib
+source "$script_dir/worktree-lib"
+
+primary=$(worktree_primary_from_git 2>/dev/null || true)
+[[ -n $primary ]] || exit 0
+worktree_allowed "$primary" || exit 0
+printf '%s\n' "$(worktree_home)/.config/wt.toml"

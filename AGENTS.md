@@ -7,9 +7,12 @@ nothing. `~/gitea` is not on that list. There, follow that repository's
 own instructions and `sdlc`. Do not source `sdlc/bin/shell-init`. Do
 not define a shell function named `wt`.
 
-The scripts in this checkout are the commands. A repository keeps thin
-`bin/worktree-*` wrappers and `.config/wt.toml`. `WORKTREEHOME`
-names this checkout. A missing checkout makes the wrapper exit 0.
+The scripts in this checkout are the commands. The project config is
+`.config/wt.toml` in this checkout. A repository does not keep a copy
+of either. `wt` sets `WORKTRUNK_PROJECT_CONFIG_PATH` to that file when
+the primary checkout is on the roots list, and leaves the variable
+unset everywhere else. `WORKTREEHOME` names this checkout. Login adds
+`bin` to `PATH`.
 
 ## Branch and directory
 
@@ -43,7 +46,7 @@ The pre-start hook copies `.env` and `.env.local` from the primary
 checkout when the worktree does not already have them. An existing
 file stays. A missing source is skipped.
 
-A checkout that runs a dev stack provides `bin/worktree-stop`. The
+A checkout that runs a dev stack provides `bin/stopservers`. The
 stop command receives the worktree directory, including after that
 directory has been deleted. A checkout without that command has
 nothing to stop. A second stop finds nothing and exits 0.
@@ -57,7 +60,7 @@ branch if it is still there:
 ```bash
 git switch <default-branch>
 git pull --ff-only
-bin/worktree-server stop issue/123-short-title
+worktree-server stop issue/123-short-title
 wt remove issue/123-short-title
 git push origin --delete issue/123-short-title
 ```
