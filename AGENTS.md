@@ -113,6 +113,45 @@ branch on merge. A branch that is still on the remote is deleted. A
 second delete finds it gone. A pull request closed with its branch
 still unmerged loses the worktree and keeps the branch.
 
+## Principles
+
+These 24 principles steer judgment calls. They never replace a rule in this
+file or an accepted decision.
+
+- **Build less:** Laziness Protocol, Subtract Before You Add, Minimize Reader Load,
+  Redesign from First Principles, Outcome-Oriented Execution.
+- **Think first:** Foundational Thinking, Attack the Premise, Experience First,
+  Exhaust the Design Space, Build the Lever.
+- **Architecture:** Model the Domain, Boundary Discipline, Type System Discipline,
+  Make Operations Idempotent, Migrate Callers Then Delete Legacy APIs,
+  Separate Before Serializing Shared State.
+- **Verification:** Prove It Works, Fix Root Causes, Sequence Work into Verifiable
+  Units, Test Behavior Not Implementation, Explain the Number.
+- **Delegation and meta:** Guard the Context Window, Never Block on the Human,
+  Encode Lessons in Structure.
+
+Rules:
+
+- **Cite the principle you applied.** A pull request's implementation notes,
+  and any non-obvious decision in an issue or pull request comment, names
+  the principle and the decision it changed:
+  `Principle: <name> - <decision>`. A name with no decision does not count.
+- **Prove It Works.** Before calling a task done, run the real thing and
+  show the real result: the page exercised, the command output, the rows
+  written, the CI log. A green test run is a proxy. Put the evidence where
+  the task asks for it.
+- **Never Block on the Human applies only to reversible local work** (code,
+  notes, drafts, branches). It does not cover the approval list in this
+  file.
+- **Make Operations Idempotent.** A script or CI step that changes state
+  says what a second run does, and what a run after a crash does.
+- **Encode Lessons in Structure.** When a correction is made twice, add a
+  test or a CI check and name it in the rule table. Do not add another
+  paragraph here for the same correction.
+- A new accepted choice is an entry in `docs/decisions.md`. An unclear
+  intent is an open item in `docs/resume.md`. Do not overturn an accepted
+  decision in code without a new decision entry.
+
 ## This repository
 
 The check is `bin/test`. The roots file is the whitelist.
