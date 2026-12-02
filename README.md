@@ -6,7 +6,7 @@ The roots file is `roots` in this checkout. One absolute directory
 per line. `~/.config/worktree/roots` overrides it when that file
 exists. A checkout is included when its primary directory is a listed
 path or a directory under it. A missing or empty file includes
-nothing. `~/gitea` is not listed. Those repositories use `sdlc`.
+nothing.
 
 Login sets `WORKTREEHOME` from `~/git/dotfiles/bash/home-dirs` and
 adds `bin` to `PATH` from `my_paths`.

@@ -2,10 +2,8 @@
 
 Apply this file only when the primary checkout is under a directory
 listed in `roots` in this checkout. `~/.config/worktree/roots`
-overrides that file when it exists. A missing file allows
-nothing. `~/gitea` is not on that list. There, follow that repository's
-own instructions and `sdlc`. Do not source `sdlc/bin/shell-init`. Do
-not define a shell function named `wt`.
+overrides that file when it exists. A missing file allows nothing.
+Do not define a shell function named `wt`.
 
 The scripts in this checkout are the commands. The project config is
 `.config/wt.toml` in this checkout. A repository does not keep a copy
@@ -14,7 +12,14 @@ the primary checkout is on the roots list, and leaves the variable
 unset everywhere else. `WORKTREEHOME` names this checkout. Login adds
 `bin` to `PATH`.
 
+[Worktrunk](https://worktrunk.dev/) (`wt`) is the git worktree
+interface. `gh` is the GitHub interface.
+
 ## Branch and directory
+
+Create the GitHub issue first. Every change has one. The number
+`gh issue create` prints is the `<number>` in the branch, the
+directory, and the tmux window.
 
 The branch is `issue/<number>-<lowercase-slug>`. The slug is lowercase
 letters and digits, split by single hyphens. The directory is
@@ -23,12 +28,49 @@ gitignored. Pass the directory, because Worktrunk's default path is a
 sibling of the checkout:
 
 ```bash
+gh issue create --title "Short imperative title"
 wt switch --create issue/123-short-title --path worktrees/123
 ```
 
 A later `wt switch issue/123-short-title` returns to that directory.
 `wt list` shows the worktrees. `wt switch pr:123` checks out a GitHub
 pull request. The primary checkout stays on the default branch.
+
+A new issue, bug, or other change is done in its own worktree. At the
+start of a coding session, run `wt list` and confirm the current
+worktree and branch. Work only in that worktree. Do not switch another
+session's worktree. Several sessions are safe when each has its own
+worktree. Leave the primary checkout untouched until that worktree
+exists.
+
+`git mv` is how a tracked file moves.
+
+## Issues and pull requests
+
+Worktrunk does not create GitHub issues and does not manage a board.
+Issues live in the GitHub repository that owns the change. One GitHub
+Project at the account or organization level is the board. Its status
+field is Backlog, In Progress, and Done. Moving a card is a GitHub
+Project action. `Closes #123` in the pull request body links the work
+to the issue.
+
+Open the pull request when the task asks for it:
+
+```bash
+gh pr create
+```
+
+The pull request body contains `Closes #123`.
+
+## Commits
+
+Propose the commit message. Commit when the task asks for a commit.
+
+- Subject is imperative, at most 72 characters, with no trailing period.
+- A blank line follows the subject.
+- Body lines are at most 80 characters.
+- Do not indent the message.
+- The issue link belongs in the pull request body as `Closes #123`.
 
 ## Tmux
 
@@ -53,9 +95,10 @@ nothing to stop. A second stop finds nothing and exits 0.
 
 ## Cleanup
 
-When a pull request is merged, update the default branch, stop that
-worktree's dev server, remove the worktree, then delete the remote
-branch if it is still there:
+When a pull request is merged, or when told `PR merged`, clean up in
+that same turn. Update the default branch, stop that worktree's dev
+server, remove the worktree, then delete the remote branch if it is
+still there:
 
 ```bash
 git switch <default-branch>
@@ -65,10 +108,11 @@ wt remove issue/123-short-title
 git push origin --delete issue/123-short-title
 ```
 
-Removal waits until the worktree is clean. A pull request closed with
-its branch still unmerged loses the worktree and keeps the branch.
+Removal waits until the worktree is clean. GitHub deletes the head
+branch on merge. A branch that is still on the remote is deleted. A
+second delete finds it gone. A pull request closed with its branch
+still unmerged loses the worktree and keeps the branch.
 
 ## This repository
 
-The check is `bin/test`. The roots file is the whitelist. Do not add
-`~/gitea` to it.
+The check is `bin/test`. The roots file is the whitelist.
