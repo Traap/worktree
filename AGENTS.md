@@ -7,10 +7,13 @@ Do not define a shell function named `wt`.
 
 The scripts in this checkout are the commands. The project config is
 `.config/wt.toml` in this checkout. A repository does not keep a copy
-of either. `wt` sets `WORKTRUNK_PROJECT_CONFIG_PATH` to that file when
-the primary checkout is on the roots list, and leaves the variable
-unset everywhere else. `WORKTREEHOME` names this checkout. Login adds
-`bin` to `PATH`.
+of either. The interactive `wt` function in
+`~/git/dotfiles/bash/my_programs` sets `WORKTRUNK_PROJECT_CONFIG_PATH`
+to that file for one command when the primary checkout is on the roots
+list, and leaves the variable unset everywhere else. The `wt` binary
+does not set it. A non-interactive shell runs the binary, so export
+the variable before `wt` or the hooks do not run. `WORKTREEHOME` names
+this checkout. Login adds `bin` to `PATH`.
 
 [Worktrunk](https://worktrunk.dev/) (`wt`) is the git worktree
 interface. `gh` is the GitHub interface.
@@ -28,9 +31,15 @@ gitignored. Pass the directory, because Worktrunk's default path is a
 sibling of the checkout:
 
 ```bash
+export WORKTRUNK_PROJECT_CONFIG_PATH="${WORKTREEHOME:-$HOME/git/worktree}/.config/wt.toml"
 gh issue create --title "Short imperative title"
-wt switch --create issue/123-short-title --path worktrees/123
+wt switch --create issue/123-short-title --path worktrees/123 --yes
 ```
+
+`--yes` runs the pre-start copy when this machine has not yet approved
+that command. After `wt config approvals add --yes`, a later create
+can omit `--yes`. The variable stays required in a non-interactive
+shell.
 
 A later `wt switch issue/123-short-title` returns to that directory.
 `wt list` shows the worktrees. `wt switch pr:123` checks out a GitHub
@@ -85,8 +94,10 @@ command does nothing. A second release finds nothing to rename.
 ## Env and the dev server
 
 The pre-start hook copies `.env` and `.env.local` from the primary
-checkout when the worktree does not already have them. An existing
-file stays. A missing source is skipped.
+checkout when the worktree does not already have them. It runs only
+when `WORKTRUNK_PROJECT_CONFIG_PATH` names this config. An existing
+file stays. A missing source is skipped. A second create leaves the
+copy in place.
 
 A checkout that runs a dev stack provides `bin/stopservers`. The
 stop command receives the worktree directory, including after that
@@ -101,6 +112,7 @@ server, remove the worktree, then delete the remote branch if it is
 still there:
 
 ```bash
+export WORKTRUNK_PROJECT_CONFIG_PATH="${WORKTREEHOME:-$HOME/git/worktree}/.config/wt.toml"
 git switch <default-branch>
 git pull --ff-only
 worktree-server stop issue/123-short-title

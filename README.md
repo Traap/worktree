@@ -12,7 +12,8 @@ Login sets `WORKTREEHOME` from `~/git/dotfiles/bash/home-dirs` and
 adds `bin` to `PATH` from `my_paths`.
 
 ```bash
-wt switch --create issue/123-short-title --path worktrees/123
+export WORKTRUNK_PROJECT_CONFIG_PATH="${WORKTREEHOME:-$HOME/git/worktree}/.config/wt.toml"
+wt switch --create issue/123-short-title --path worktrees/123 --yes
 ```
 
 The branch is `issue/<number>-<lowercase-slug>`. The directory is
@@ -20,11 +21,14 @@ The branch is `issue/<number>-<lowercase-slug>`. The directory is
 Release renames that window to the next free `Spare#nn` and leaves
 another checkout's window of the same name in place.
 
-The hooks live in `.config/wt.toml` in this checkout. `wt` points
-`WORKTRUNK_PROJECT_CONFIG_PATH` at that file for a roots checkout and
-leaves the variable unset everywhere else. A repository does not keep
-its own copy. A dev stack provides `bin/stopservers`. The stop command
-receives the worktree path. A second run finds nothing.
+The hooks live in `.config/wt.toml` in this checkout. The interactive
+`wt` function points `WORKTRUNK_PROJECT_CONFIG_PATH` at that file for
+a roots checkout and leaves the variable unset everywhere else. The
+`wt` binary does not set it. A non-interactive shell exports it, or
+the pre-start copy of `.env` and `.env.local` does not run. A
+repository does not keep its own copy. A dev stack provides
+`bin/stopservers`. The stop command receives the worktree path. A
+second run finds nothing.
 
 ```bash
 bin/test
