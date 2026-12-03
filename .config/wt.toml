@@ -1,6 +1,8 @@
-# Worktrunk hooks for a checkout on the roots list. wt sets
-# WORKTRUNK_PROJECT_CONFIG_PATH to this file for those checkouts. A
-# checkout does not keep its own copy. The directory is passed to
+# Worktrunk hooks for a checkout on the roots list. The interactive
+# wt function sets WORKTRUNK_PROJECT_CONFIG_PATH to this file for one
+# command. The binary does not. A non-interactive shell exports the
+# variable, or these hooks do not run. A checkout does not keep its
+# own copy. The directory is passed to
 # wt switch --path. A second run copies an env file only when it is
 # missing, and a second rename sets the same window name. Outside tmux
 # the window commands do nothing. Release sends shells in that window
