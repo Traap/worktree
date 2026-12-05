@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # The roots list is the gate. A primary checkout outside it is left
-# alone. The tmux window is <dirname>#issue#<number>. dirname is the
-# last component of the primary checkout. Another checkout's window of
-# the same name stays. A window still named issue#<number> is released
-# when a pane is in the worktree. A second stop finds nothing.
+# alone. The tmux window is <Dirname>•Issue•<number>. Dirname is the
+# last component of the primary checkout with its first letter
+# capitalized. Release renames it to <Dirname>•spare•<number>. Another
+# checkout's window of the same name stays. A window still named
+# dirname#issue#<number> or issue#<number> is released when a pane is
+# in the worktree. A second stop finds nothing.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -202,9 +204,22 @@ export TMUX_CURRENT_ID=$current_id TMUX_CURRENT_NAME=$current_name
 export PATH="${tmux_bin}:${PATH}"
 
 worktree_number=9
-assert_eq "$(worktree_issue_window "$primary")" "amber#issue#9"
-assert_eq "$(worktree_issue_window /path/to/some/directory)" "directory#issue#9"
+sep=$worktree_window_sep
+[[ $sep == $'\u2022' ]] || fail "separator is not a bullet"
+assert_eq "$(worktree_issue_window "$primary")" "Amber${sep}Issue${sep}9"
+assert_eq "$(worktree_issue_window /path/to/some/directory)" "Directory${sep}Issue${sep}9"
+assert_eq "$(worktree_issue_window "$tmp/worktree")" "Worktree${sep}Issue${sep}9"
+assert_eq "$(worktree_issue_window /path/to/myRepo)" "MyRepo${sep}Issue${sep}9"
+assert_eq "$(worktree_spare_window "$primary")" "Amber${sep}spare${sep}9"
+assert_eq "$(worktree_spare_window "$tmp/worktree")" "Worktree${sep}spare${sep}9"
+assert_eq "$(worktree_previous_issue_window "$primary")" "amber#issue#9"
 assert_eq "$(worktree_legacy_issue_window)" "issue#9"
+worktree_is_spare_name "Amber${sep}spare${sep}9" || fail "new spare name was not recognized"
+worktree_is_spare_name "Spare#00" || fail "Spare#00 was not recognized"
+worktree_is_spare_name "Spare01" || fail "Spare01 was not recognized"
+if worktree_is_spare_name "Amber${sep}Issue${sep}9"; then
+  fail "an issue window was treated as a spare"
+fi
 
 git -C "$primary" init -q -b master
 git -C "$primary" config user.email test@example.com
@@ -222,26 +237,38 @@ printf '@2\n' >"$current_id"
 printf 'zsh\n' >"$current_name"
 
 # The primary path is an argument, so the current directory can be
-# somewhere else. The last component of .../amber is the dirname.
+# somewhere else. The last component of .../amber is the label.
 (cd "$tmp" && "$bin/worktree-window" rename issue/9-server-stop "$primary")
-assert_eq "$(cat "$current_name")" "amber#issue#9"
+assert_eq "$(cat "$current_name")" "Amber${sep}Issue${sep}9"
 
-printf 'amber#issue#9\n' >"$current_name"
+printf 'Amber%sIssue%s9\n' "$sep" "$sep" >"$current_name"
 : >"$tmux_log"
 (cd "$tmp" && "$bin/worktree-window" rename issue/9-server-stop "$primary")
 grep -q '^rename-window' "$tmux_log" && fail "a second rename renamed the window"
 
-# The other checkout already holds amber#issue#9. Release only the
-# window whose pane is this worktree.
-printf '@1 amber#issue#9\n@2 amber#issue#9\n@3 Spare#00\n' >"$windows"
+# The other checkout already holds Amber•Issue•9. Release only the
+# window whose pane is this worktree. An old Spare#00 stays, and it
+# does not change the spare name.
+printf '@1 Amber%sIssue%s9\n@2 Amber%sIssue%s9\n@3 Spare#00\n' \
+  "$sep" "$sep" "$sep" "$sep" >"$windows"
 printf '@1 %%1 bash %s\n@2 %%2 zsh %s\n@3 %%3 bash %s\n' \
   "$other_tree" "$our_tree" "$primary" >"$panes"
+printf '@2\n' >"$current_id"
+printf 'Amber%sIssue%s9\n' "$sep" "$sep" >"$current_name"
+(cd "$primary" && "$bin/worktree-window" release issue/9-server-stop "$primary")
+assert_eq "$(awk '$1 == "@1" { print $2 }' "$windows")" "Amber${sep}Issue${sep}9"
+assert_eq "$(awk '$1 == "@2" { print $2 }' "$windows")" "Amber${sep}spare${sep}9"
+assert_eq "$(awk '$1 == "@3" { print $2 }' "$windows")" "Spare#00"
+
+# A window still named amber#issue#9 is released when its pane is this
+# worktree. The other checkout's window stays.
+printf '@1 amber#issue#9\n@2 amber#issue#9\n' >"$windows"
+printf '@1 %%1 bash %s\n@2 %%2 bash %s\n' "$other_tree" "$our_tree" >"$panes"
 printf '@2\n' >"$current_id"
 printf 'amber#issue#9\n' >"$current_name"
 (cd "$primary" && "$bin/worktree-window" release issue/9-server-stop "$primary")
 assert_eq "$(awk '$1 == "@1" { print $2 }' "$windows")" "amber#issue#9"
-assert_eq "$(awk '$1 == "@2" { print $2 }' "$windows")" "Spare#01"
-assert_eq "$(awk '$1 == "@3" { print $2 }' "$windows")" "Spare#00"
+assert_eq "$(awk '$1 == "@2" { print $2 }' "$windows")" "Amber${sep}spare${sep}9"
 
 # A window still named issue#9 is released when its pane is this
 # worktree. The other checkout's issue#9 stays.
@@ -251,7 +278,25 @@ printf '@2\n' >"$current_id"
 printf 'issue#9\n' >"$current_name"
 (cd "$primary" && "$bin/worktree-window" release issue/9-server-stop "$primary")
 assert_eq "$(awk '$1 == "@1" { print $2 }' "$windows")" "issue#9"
-assert_eq "$(awk '$1 == "@2" { print $2 }' "$windows")" "Spare#00"
+assert_eq "$(awk '$1 == "@2" { print $2 }' "$windows")" "Amber${sep}spare${sep}9"
+
+# A second release of a window already on the spare name does nothing.
+printf '@2 Amber%sspare%s9\n' "$sep" "$sep" >"$windows"
+printf '@2 %%2 zsh %s\n' "$our_tree" >"$panes"
+printf '@2\n' >"$current_id"
+printf 'Amber%sspare%s9\n' "$sep" "$sep" >"$current_name"
+: >"$tmux_log"
+(cd "$primary" && "$bin/worktree-window" release issue/9-server-stop "$primary")
+grep -q '^rename-window' "$tmux_log" && fail "a second release renamed the window"
+assert_eq "$(cat "$current_name")" "Amber${sep}spare${sep}9"
+
+# An old Spare01 window is already released.
+printf '@2 zsh\n' >"$windows"
+printf 'Spare01\n' >"$current_name"
+: >"$tmux_log"
+(cd "$primary" && "$bin/worktree-window" release issue/9-server-stop "$primary")
+grep -q '^rename-window' "$tmux_log" && fail "Spare01 was released again"
+assert_eq "$(cat "$current_name")" "Spare01"
 
 # An unlisted checkout does not rename the current window.
 printf 'zsh\n' >"$current_name"
