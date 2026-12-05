@@ -55,8 +55,18 @@ worktree_parse_branch() {
   worktree_number=${BASH_REMATCH[1]}
 }
 
-# One name on the whole tmux server. The repository is not part of it.
+# <dirname>#issue#<number>. dirname is the last component of the
+# primary checkout path. ~/path/to/some/directory is directory.
 worktree_issue_window() {
+  local dir=${1:?}
+  dir=${dir%/}
+  dir=${dir##*/}
+  [[ -n $dir && $dir != . && $dir != / ]] || return 1
+  printf '%s#issue#%s\n' "$dir" "$worktree_number"
+}
+
+# The name used before dirname was added. Release still matches it.
+worktree_legacy_issue_window() {
   printf 'issue#%s\n' "$worktree_number"
 }
 

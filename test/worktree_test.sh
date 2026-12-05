@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The roots list is the gate. A primary checkout outside it is left
-# alone. The tmux window is issue#<number> on every allowed checkout.
-# Another checkout's window of the same name stays. A second stop finds
-# nothing.
+# alone. The tmux window is <dirname>#issue#<number>. dirname is the
+# last component of the primary checkout. Another checkout's window of
+# the same name stays. A window still named issue#<number> is released
+# when a pane is in the worktree. A second stop finds nothing.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -200,6 +201,11 @@ export TMUX=1 TMUX_LOG=$tmux_log TMUX_WINDOWS=$windows TMUX_PANES=$panes
 export TMUX_CURRENT_ID=$current_id TMUX_CURRENT_NAME=$current_name
 export PATH="${tmux_bin}:${PATH}"
 
+worktree_number=9
+assert_eq "$(worktree_issue_window "$primary")" "amber#issue#9"
+assert_eq "$(worktree_issue_window /path/to/some/directory)" "directory#issue#9"
+assert_eq "$(worktree_legacy_issue_window)" "issue#9"
+
 git -C "$primary" init -q -b master
 git -C "$primary" config user.email test@example.com
 git -C "$primary" config user.name "Worktree Test"
@@ -215,27 +221,37 @@ printf '@1 %%1 bash %s\n@2 %%2 bash %s\n' "$other_tree" "$our_tree" >"$panes"
 printf '@2\n' >"$current_id"
 printf 'zsh\n' >"$current_name"
 
-(cd "$primary" && "$bin/worktree-window" rename issue/9-server-stop)
-assert_eq "$(cat "$current_name")" "issue#9"
-grep -q 'daryn#' "$tmux_log" && fail "rename used a repository name"
-grep -q 'amber#' "$tmux_log" && fail "rename used a repository name"
+# The primary path is an argument, so the current directory can be
+# somewhere else. The last component of .../amber is the dirname.
+(cd "$tmp" && "$bin/worktree-window" rename issue/9-server-stop "$primary")
+assert_eq "$(cat "$current_name")" "amber#issue#9"
 
-printf 'issue#9\n' >"$current_name"
+printf 'amber#issue#9\n' >"$current_name"
 : >"$tmux_log"
-(cd "$primary" && "$bin/worktree-window" rename issue/9-server-stop)
+(cd "$tmp" && "$bin/worktree-window" rename issue/9-server-stop "$primary")
 grep -q '^rename-window' "$tmux_log" && fail "a second rename renamed the window"
 
-# The other checkout already holds issue#9. Release only the window
-# whose pane is this worktree, then the current window is that one.
-printf '@1 issue#9\n@2 issue#9\n@3 Spare#00\n' >"$windows"
+# The other checkout already holds amber#issue#9. Release only the
+# window whose pane is this worktree.
+printf '@1 amber#issue#9\n@2 amber#issue#9\n@3 Spare#00\n' >"$windows"
 printf '@1 %%1 bash %s\n@2 %%2 zsh %s\n@3 %%3 bash %s\n' \
   "$other_tree" "$our_tree" "$primary" >"$panes"
+printf '@2\n' >"$current_id"
+printf 'amber#issue#9\n' >"$current_name"
+(cd "$primary" && "$bin/worktree-window" release issue/9-server-stop "$primary")
+assert_eq "$(awk '$1 == "@1" { print $2 }' "$windows")" "amber#issue#9"
+assert_eq "$(awk '$1 == "@2" { print $2 }' "$windows")" "Spare#01"
+assert_eq "$(awk '$1 == "@3" { print $2 }' "$windows")" "Spare#00"
+
+# A window still named issue#9 is released when its pane is this
+# worktree. The other checkout's issue#9 stays.
+printf '@1 issue#9\n@2 issue#9\n' >"$windows"
+printf '@1 %%1 bash %s\n@2 %%2 bash %s\n' "$other_tree" "$our_tree" >"$panes"
 printf '@2\n' >"$current_id"
 printf 'issue#9\n' >"$current_name"
 (cd "$primary" && "$bin/worktree-window" release issue/9-server-stop "$primary")
 assert_eq "$(awk '$1 == "@1" { print $2 }' "$windows")" "issue#9"
-assert_eq "$(awk '$1 == "@2" { print $2 }' "$windows")" "Spare#01"
-assert_eq "$(awk '$1 == "@3" { print $2 }' "$windows")" "Spare#00"
+assert_eq "$(awk '$1 == "@2" { print $2 }' "$windows")" "Spare#00"
 
 # An unlisted checkout does not rename the current window.
 printf 'zsh\n' >"$current_name"

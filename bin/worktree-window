@@ -1,24 +1,27 @@
 #!/usr/bin/env bash
 # Name the current tmux window for an issue branch, or release that name
 # after the worktree is removed. The tmux server is shared. The window is
-# issue#<number> in every checkout. Outside tmux this exits 0 and changes
-# nothing. A tmux failure exits 0 so a switch or removal still finishes.
-# A checkout that is not on the roots list exits 0.
+# <dirname>#issue#<number>. dirname is the last component of the primary
+# checkout. Outside tmux this exits 0 and changes nothing. A tmux failure
+# exits 0 so a switch or removal still finishes. A checkout that is not
+# on the roots list exits 0.
 #
-#   bin/worktree-window rename issue/123-short-title
-#   bin/worktree-window release issue/123-short-title [repo-root]
+#   bin/worktree-window rename issue/123-short-title [primary]
+#   bin/worktree-window release issue/123-short-title [primary]
 #
-# rename sets the current window to issue#123 and turns allow-rename off.
-# A second rename of a window that already has that name does nothing.
-# release renames a window named issue#123 to the next free Spare#nn,
-# starting at Spare#00, when a pane in that window is the worktree being
-# removed. Spare#01 and Spare01 are the same number. Another checkout's
-# issue#123 stays. When no window is in that worktree, release renames
-# the current window unless that window is already a Spare or a pane is
-# outside this checkout. Every shell in a released window whose directory
-# is not the repository root is sent there. Those keys run when that
-# shell is next at a prompt. A second release finds neither a window in
-# the removed worktree nor a current window that still needs releasing.
+# rename sets the current window to dirname#issue#123 and turns
+# allow-rename off. A second rename of a window that already has that
+# name does nothing. release renames a window named dirname#issue#123,
+# or the older issue#123, to the next free Spare#nn, starting at
+# Spare#00, when a pane in that window is the worktree being removed.
+# Spare#01 and Spare01 are the same number. Another checkout's window
+# of the same name stays. When no window is in that worktree, release
+# renames the current window unless that window is already a Spare or a
+# pane is outside this checkout. Every shell in a released window whose
+# directory is not the repository root is sent there. Those keys run
+# when that shell is next at a prompt. A second release finds neither a
+# window in the removed worktree nor a current window that still needs
+# releasing.
 
 set -euo pipefail
 
@@ -41,7 +44,8 @@ fi
 worktree_allowed "$repo_root" || exit 0
 repo_root=$(worktree_canon "$repo_root")
 
-issue_window=$(worktree_issue_window)
+issue_window=$(worktree_issue_window "$repo_root") || exit 0
+legacy_window=$(worktree_legacy_issue_window)
 worktree_path=${repo_root}/worktrees/${worktree_number}
 
 if [[ $action == rename ]]; then
@@ -102,7 +106,8 @@ while IFS= read -r line; do
   [[ $line == @* ]] || continue
   window_id=${line%% *}
   window_name=${line#* }
-  if [[ $window_name == "$issue_window" ]] && window_has_worktree_pane "$window_id"; then
+  if [[ $window_name == "$issue_window" || $window_name == "$legacy_window" ]] \
+    && window_has_worktree_pane "$window_id"; then
     targets+=("$window_id")
   elif [[ $window_name =~ ^Spare#?([0-9]+)$ ]]; then
     taken+="$((10#${BASH_REMATCH[1]})) "
