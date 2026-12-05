@@ -6,7 +6,8 @@
 # wt switch --path. A second run copies an env file only when it is
 # missing, and a second rename sets the same window name. Outside tmux
 # the window commands do nothing. Release sends shells in that window
-# to the repository root. The window name is issue#<number>.
+# to the repository root. The window name is <dirname>#issue#<number>.
+# dirname is the last component of the primary checkout path.
 # post-remove stops that worktree's dev server first. worktree-server
 # calls bin/stopservers when the checkout has one. A checkout without
 # that command exits 0. A second remove finds the server already gone.
@@ -16,7 +17,7 @@
 env = "${WORKTREEHOME:-$HOME/git/worktree}/bin/worktree-env {{ worktree_path }} {{ primary_worktree_path }}"
 
 [pre-switch]
-window = "{% if branch %}${WORKTREEHOME:-$HOME/git/worktree}/bin/worktree-window rename {{ branch }}{% endif %}"
+window = "{% if branch %}${WORKTREEHOME:-$HOME/git/worktree}/bin/worktree-window rename {{ branch }} {{ primary_worktree_path }}{% endif %}"
 
 [post-remove]
 window = "{% if branch %}${WORKTREEHOME:-$HOME/git/worktree}/bin/worktree-server stop {{ branch }} {{ primary_worktree_path }}; ${WORKTREEHOME:-$HOME/git/worktree}/bin/worktree-window release {{ branch }} {{ primary_worktree_path }}{% endif %}"

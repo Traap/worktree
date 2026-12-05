@@ -17,9 +17,11 @@ wt switch --create issue/123-short-title --path worktrees/123 --yes
 ```
 
 The branch is `issue/<number>-<lowercase-slug>`. The directory is
-`worktrees/<number>`. The tmux window is `issue#123` on every checkout.
-Release renames that window to the next free `Spare#nn` and leaves
-another checkout's window of the same name in place.
+`worktrees/<number>`. The tmux window is `<dirname>#issue#<number>`
+on every checkout. `<dirname>` is the last component of the primary
+checkout path. Release renames that window, and a window still named
+`issue#<number>`, to the next free `Spare#nn` and leaves another
+checkout's window of the same name in place.
 
 The hooks live in `.config/wt.toml` in this checkout. The interactive
 `wt` function points `WORKTRUNK_PROJECT_CONFIG_PATH` at that file for
