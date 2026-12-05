@@ -1,27 +1,29 @@
 #!/usr/bin/env bash
 # Name the current tmux window for an issue branch, or release that name
 # after the worktree is removed. The tmux server is shared. The window is
-# <dirname>#issue#<number>. dirname is the last component of the primary
-# checkout. Outside tmux this exits 0 and changes nothing. A tmux failure
-# exits 0 so a switch or removal still finishes. A checkout that is not
-# on the roots list exits 0.
+# <Dirname>•Issue•<number>. Dirname is the last component of the primary
+# checkout, with its first letter capitalized. Outside tmux this exits 0
+# and changes nothing. A tmux failure exits 0 so a switch or removal
+# still finishes. A checkout that is not on the roots list exits 0.
 #
 #   bin/worktree-window rename issue/123-short-title [primary]
 #   bin/worktree-window release issue/123-short-title [primary]
 #
-# rename sets the current window to dirname#issue#123 and turns
+# rename sets the current window to Dirname•Issue•123 and turns
 # allow-rename off. A second rename of a window that already has that
-# name does nothing. release renames a window named dirname#issue#123,
-# or the older issue#123, to the next free Spare#nn, starting at
-# Spare#00, when a pane in that window is the worktree being removed.
-# Spare#01 and Spare01 are the same number. Another checkout's window
-# of the same name stays. When no window is in that worktree, release
-# renames the current window unless that window is already a Spare or a
-# pane is outside this checkout. Every shell in a released window whose
-# directory is not the repository root is sent there. Those keys run
-# when that shell is next at a prompt. A second release finds neither a
-# window in the removed worktree nor a current window that still needs
-# releasing.
+# name does nothing. release renames a window named Dirname•Issue•123,
+# or the older dirname#issue#123 or issue#123, to Dirname•spare•123 when
+# a pane in that window is the worktree being removed. The spare number
+# is the issue number, so two windows for that issue get the same spare
+# name. A window already named Dirname•spare•<number>, Spare#nn, or
+# Sparenn stays. Another checkout's window of the same name stays. When
+# no window is in that worktree, release renames the current window
+# unless that window is already a spare or a pane is outside this
+# checkout. Every shell in a released window whose directory is not the
+# repository root is sent there. Those keys run when that shell is next
+# at a prompt. A second release finds neither a window in the removed
+# worktree nor a current window that still needs releasing. A release
+# that stops after the rename leaves those shells where they are.
 
 set -euo pipefail
 
@@ -45,7 +47,9 @@ worktree_allowed "$repo_root" || exit 0
 repo_root=$(worktree_canon "$repo_root")
 
 issue_window=$(worktree_issue_window "$repo_root") || exit 0
+previous_window=$(worktree_previous_issue_window "$repo_root") || exit 0
 legacy_window=$(worktree_legacy_issue_window)
+spare_window=$(worktree_spare_window "$repo_root") || exit 0
 worktree_path=${repo_root}/worktrees/${worktree_number}
 
 if [[ $action == rename ]]; then
@@ -100,27 +104,27 @@ window_has_outside_pane() {
   return 1
 }
 
-taken=" "
 targets=()
 while IFS= read -r line; do
   [[ $line == @* ]] || continue
   window_id=${line%% *}
   window_name=${line#* }
-  if [[ $window_name == "$issue_window" || $window_name == "$legacy_window" ]] \
+  if [[ $window_name == "$issue_window" \
+    || $window_name == "$previous_window" \
+    || $window_name == "$legacy_window" ]] \
     && window_has_worktree_pane "$window_id"; then
     targets+=("$window_id")
-  elif [[ $window_name =~ ^Spare#?([0-9]+)$ ]]; then
-    taken+="$((10#${BASH_REMATCH[1]})) "
   fi
 done <<<"$listing"
 
 # No pane is still inside the removed worktree. Release the current
-# window when it belongs to this checkout and is not already a Spare.
+# window when it belongs to this checkout and is not already a spare.
 # A window in another checkout keeps its name.
 if [[ ${#targets[@]} -eq 0 ]]; then
   current_id=$(tmux display-message -p '#{window_id}' 2>/dev/null) || exit 0
   current_name=$(tmux display-message -p '#{window_name}' 2>/dev/null) || exit 0
-  if [[ ! $current_name =~ ^Spare#?([0-9]+)$ ]] && ! window_has_outside_pane "$current_id"; then
+  if ! worktree_is_spare_name "$current_name" \
+    && ! window_has_outside_pane "$current_id"; then
     targets+=("$current_id")
   fi
 fi
@@ -146,12 +150,6 @@ return_panes_to_root() {
 }
 
 for window_id in "${targets[@]+"${targets[@]}"}"; do
-  spare=0
-  while [[ $taken == *" ${spare} "* ]]; do
-    spare=$((spare + 1))
-  done
-  printf -v spare_name 'Spare#%02d' "$spare"
-  taken+="${spare} "
-  tmux rename-window -t "$window_id" -- "$spare_name" || true
+  tmux rename-window -t "$window_id" -- "$spare_window" || true
   return_panes_to_root "$window_id"
 done

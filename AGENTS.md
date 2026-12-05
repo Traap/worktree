@@ -23,7 +23,7 @@ interface. `gh` is the GitHub interface.
 Create the GitHub issue first. Every change has one. `gh issue create`
 prints the issue URL. The `<number>` is the last segment of that URL.
 It is the number in the branch and the directory. The tmux window is
-`<dirname>#issue#<number>`.
+`<Dirname>•Issue•<number>`.
 
 The branch is `issue/<number>-<lowercase-slug>`. The slug is lowercase
 letters and digits, split by single hyphens. The directory is
@@ -87,20 +87,22 @@ Propose the commit message. Commit when the task asks for a commit.
 ## Tmux
 
 The tmux server is shared by every checkout. The window name is
-`<dirname>#issue#<number>`. `<dirname>` is the last component of the
-primary checkout path, so `~/path/to/some/directory` is `directory`.
-The worktree directory stays `worktrees/<number>`. Rename turns
-allow-rename off, so the shell title does not replace the name. A
-second rename sets the same name. A branch that is not
+`<Dirname>•Issue•<number>`. `<Dirname>` is the last component of the
+primary checkout path with its first letter capitalized, so
+`~/path/to/some/directory` is `Directory` and this checkout is
+`Worktree`. The worktree directory stays `worktrees/<number>`. Rename
+turns allow-rename off, so the shell title does not replace the name.
+A second rename sets the same name. A branch that is not
 `issue/<number>-<slug>` does not rename the window.
 
-`wt remove` renames a window of that name to the next free `Spare#nn`,
-starting at `Spare#00`, when a pane in that window is the worktree
-being removed. A window still named `issue#<number>` is released the
-same way. Another checkout's window of the same name stays. Shells
-in the released window are sent to the repository root. Outside tmux
-the window command does nothing. A second release finds nothing to
-rename.
+`wt remove` renames a window of that name to
+`<Dirname>•spare•<number>`. The number is the issue number. A window
+still named `<dirname>#issue#<number>` or `issue#<number>` is released
+the same way. A window already named `<Dirname>•spare•<number>`,
+`Spare#nn`, or `Sparenn` stays. Another checkout's window of the same
+name stays. Shells in the released window are sent to the repository
+root. Outside tmux the window command does nothing. A second release
+finds nothing to rename.
 
 ## Env and the dev server
 
