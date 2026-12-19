@@ -117,6 +117,12 @@ stop command receives the worktree directory, including after that
 directory has been deleted. A checkout without that command has
 nothing to stop. A second stop finds nothing and exits 0.
 
+## Privileged system actions
+
+Use the Omarchy command-line program that prompts for sudo for privileged
+system actions. In Daryn, use `bin/postgresql` for PostgreSQL service
+actions; do not invoke `pkexec` or `systemctl` directly.
+
 ## Cleanup
 
 When a pull request is merged, or when told `PR merged`, clean up in
